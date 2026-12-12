@@ -1,0 +1,14 @@
+[project]
+name = "shared-svcs"
+version = "0.1.0"
+requires-python = ">=3.14"
+dependencies = ["hippo-webhook"]
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["packages/hippo-webhook"]
+
+[tool.uv.sources]
+hippo-webhook = { workspace = true }
