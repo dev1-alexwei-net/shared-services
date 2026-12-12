@@ -1,22 +1,22 @@
 # hippo-webhook
 
-A small, authenticated AWS Lambda REST receiver for the quarantine webhook requests emitted by Hippopotamus.
+A small, authenticated Flask receiver for the quarantine webhook requests emitted by Hippopotamus, packaged for AWS Lambda.
 
 - **Runtime:** Python 3.15
 - **Image:** `ghcr.io/dev1-alexwei-net/shared-services/hippo-webhook`
 - **API Gateway integration:** REST API Lambda proxy (payload v1)
-- **Dependencies:** Python standard library only
+- **Dependencies:** Flask, Gunicorn, and the AWS Lambda Web Adapter
 
 ## Routes
 
 | Method | Path | Response |
 | --- | --- | --- |
 | `GET` | `/health` | `200 {"status":"ok"}` |
-| `POST` | `/webhooks/hippopotamus` | `202 {"accepted":true}` for a valid authenticated event |
+| `POST` | `/webhooks/hippopotamus` | `202 {"accepted":true}` for an authenticated JSON request |
 
-Unknown paths return `404`. Unsupported methods on a known path return `405` and an `Allow` header. Invalid JSON or event fields return `400`, non-JSON requests return `415`, and request bodies over 64 KiB return `413`.
+Flask supplies the usual `404` and `405` routing responses. Invalid JSON or a body that cannot be passed to the dataclass constructor returns `400`; a non-JSON content type returns `415`.
 
-The receiver validates but does not persist or forward events. It does not log the authorization token or rendered `msg` content.
+The webhook body is parsed with `QuarantineEvent(**request.get_json())`. Dataclass annotations do not validate values at runtime; this route intentionally performs no event, UUID, timestamp, or field-value validation. The constructor requires the dataclass fields. The receiver does not persist or forward events, and does not log the authorization token or rendered `msg` content.
 
 ## Webhook request
 
@@ -25,6 +25,8 @@ Configure an API Gateway REST API Lambda proxy integration for both routes and d
 ~~~text
 https://<api-id>.execute-api.<region>.amazonaws.com/<stage>/webhooks/hippopotamus
 ~~~
+
+If the REST API stage is included in the path forwarded to the container (for example, `/prod/webhooks/hippopotamus`), set the Lambda environment variable `AWS_LWA_REMOVE_BASE_PATH` to that stage prefix (for example, `/prod`).
 
 Hippopotamus sends `Content-Type: application/json` and a JSON body matching its quarantine webhook schema:
 
@@ -47,17 +49,18 @@ Set a non-empty `WEBHOOK_TOKEN` environment variable on the Lambda function, pre
 {"Authorization": "Bearer <the same token>"}
 ~~~
 
-The token is compared in constant time. Missing or incorrect credentials receive `401`. If `WEBHOOK_TOKEN` is not configured, the webhook route fails closed with `503`. The health route is unauthenticated and returns no configuration details.
+The token is compared in constant time. Missing or incorrect credentials receive `401`; if `WEBHOOK_TOKEN` is not configured, the webhook route fails closed with `503`. The health route is unauthenticated and returns no configuration details.
 
 ## Container deployment
 
-The package is built by the repository's package workflow and published to GHCR on pushes to `main`. AWS Lambda container images must be stored in Amazon ECR, so mirror the published image to an ECR repository before creating or updating a Lambda function. Select the Lambda architecture matching the image (`arm64` or `x86_64`).
+The image uses the [AWS Lambda Web Adapter](https://aws.github.io/aws-lambda-web-adapter/) to forward API Gateway HTTP requests to Gunicorn on port `8080`. The readiness check uses `/health`. The package is built by the repository's package workflow and published to GHCR on pushes to `main`. AWS Lambda container images must be stored in Amazon ECR, so mirror the published image to an ECR repository before creating or updating a Lambda function. Select the Lambda architecture matching the image (`arm64` or `x86_64`).
 
 ## Local checks
 
-Run the unit tests with Python 3.15:
+Install the Python dependencies, then run the unit tests with Python 3.15:
 
 ~~~bash
+python3.15 -m pip install -r requirements.txt
 python3.15 -m unittest discover -s tests -v
 ~~~
 

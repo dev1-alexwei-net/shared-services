@@ -23,14 +23,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Run tests in the target Lambda runtime
+      - name: Build the Python 3.15 Lambda image
+        run: docker build --tag hippo-webhook:test packages/hippo-webhook
+      - name: Run tests with the dependencies from the image
         run: |
           docker run --rm \
             -e PYTHONDONTWRITEBYTECODE=1 \
             -v "$PWD/packages/hippo-webhook:/var/task" \
             -w /var/task \
-            --entrypoint /var/lang/bin/python3.15 \
-            public.ecr.aws/lambda/python:3.15 \
+            --entrypoint python3 \
+            hippo-webhook:test \
             -m unittest discover -s tests -v
-      - name: Build the Lambda container image
-        run: docker build --tag hippo-webhook:test packages/hippo-webhook
