@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
 import hmac
 import os
+from dataclasses import asdict, dataclass
 
 from flask import Flask, jsonify, request
 from werkzeug.exceptions import BadRequest, UnsupportedMediaType
-
 
 HEALTH_PATH = "/health"
 WEBHOOK_PATH = "/webhooks/hippopotamus"
@@ -51,7 +50,9 @@ def route():
     if not expected:
         return jsonify(asdict(ErrorResponse(error="receiver is not configured"))), 503
 
-    scheme, separator, supplied = request.headers.get("Authorization", "").partition(" ")
+    scheme, separator, supplied = request.headers.get("Authorization", "").partition(
+        " "
+    )
     if (
         scheme.lower() != "bearer"
         or not separator
@@ -66,8 +67,10 @@ def route():
     try:
         _event = QuarantineEvent(**request.get_json())
     except UnsupportedMediaType:
-        return jsonify(asdict(ErrorResponse(error="content type must be application/json"))), 415
-    except (BadRequest, TypeError):
+        return jsonify(
+            asdict(ErrorResponse(error="content type must be application/json"))
+        ), 415
+    except BadRequest, TypeError:
         return jsonify(asdict(ErrorResponse(error="invalid request body"))), 400
 
     # Dataclass annotations describe the event shape; no value validation or sink is applied.
