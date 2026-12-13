@@ -32,6 +32,7 @@ jobs:
             -v "$PWD/packages/hippo-webhook:/var/task" \
             -w /var/task/hippo-webhook \
             --entrypoint python3 \
+            hippo-webhook:test \
             -m unittest discover \
             -s tests \
             -v

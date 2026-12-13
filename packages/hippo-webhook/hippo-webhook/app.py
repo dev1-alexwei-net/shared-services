@@ -70,7 +70,7 @@ def route():
         return jsonify(
             asdict(ErrorResponse(error="content type must be application/json"))
         ), 415
-    except BadRequest, TypeError:
+    except (BadRequest, TypeError):
         return jsonify(asdict(ErrorResponse(error="invalid request body"))), 400
 
     # Dataclass annotations describe the event shape; no value validation or sink is applied.

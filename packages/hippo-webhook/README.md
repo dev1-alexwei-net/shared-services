@@ -57,11 +57,11 @@ The image uses the [AWS Lambda Web Adapter](https://aws.github.io/aws-lambda-web
 
 ## Local checks
 
-Install the Python dependencies, then run the unit tests with Python 3.15:
+Install the package dependencies, then run the unit tests with Python 3.15 from the package directory:
 
 ~~~bash
-python3.15 -m pip install -r requirements.txt
-python3.15 -m unittest discover -s tests -v
+python3.15 -m pip install .
+(cd hippo-webhook && python3.15 -m unittest discover -s tests -v)
 ~~~
 
 Build the Lambda image with Docker:
