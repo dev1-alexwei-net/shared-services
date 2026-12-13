@@ -39,6 +39,21 @@ class ErrorResponse:
 app = Flask(__name__)
 
 
+@app.before_request
+def require_secret_key():
+    """Require the configured shared key on every incoming request."""
+    expected = os.environ.get("X_SECRET_KEY", "")
+    if not expected:
+        return jsonify(asdict(ErrorResponse(error="receiver is not configured"))), 503
+
+    supplied = request.headers.get("X-SECRET-KEY", "")
+    if not supplied or not hmac.compare_digest(
+        supplied.encode("utf-8"), expected.encode("utf-8")
+    ):
+        return jsonify(asdict(ErrorResponse(error="unauthorized"))), 401
+    return None
+
+
 @app.route(HEALTH_PATH, methods=["GET"])
 @app.route(WEBHOOK_PATH, methods=["POST"])
 def route():
@@ -70,7 +85,9 @@ def route():
         return jsonify(
             asdict(ErrorResponse(error="content type must be application/json"))
         ), 415
-    except (BadRequest, TypeError):
+    except BadRequest:
+        return jsonify(asdict(ErrorResponse(error="invalid request body"))), 400
+    except TypeError:
         return jsonify(asdict(ErrorResponse(error="invalid request body"))), 400
 
     # Dataclass annotations describe the event shape; no value validation or sink is applied.

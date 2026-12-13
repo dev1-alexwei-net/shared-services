@@ -8,7 +8,6 @@ from unittest.mock import patch
 
 from app import app
 
-
 VALID_PAYLOAD = {
     "event": "session.quarantined",
     "occurred_at": "2026-12-09T15:04:05Z",
@@ -19,21 +18,55 @@ VALID_PAYLOAD = {
 
 class FlaskRouteTests(TestCase):
     def setUp(self) -> None:
-        self.environment = patch.dict(os.environ, {"WEBHOOK_TOKEN": "test-token"})
+        self.environment = patch.dict(
+            os.environ,
+            {"WEBHOOK_TOKEN": "test-token", "X_SECRET_KEY": "test-secret"},
+        )
         self.environment.start()
         self.addCleanup(self.environment.stop)
         self.client = app.test_client()
 
-    def test_health_is_public_and_serialized_as_json(self) -> None:
-        response = self.client.get("/health")
+    @staticmethod
+    def headers(authorization: str | None = "Bearer test-token") -> dict[str, str]:
+        headers = {"X-SECRET-KEY": "test-secret"}
+        if authorization is not None:
+            headers["Authorization"] = authorization
+        return headers
+
+    def test_health_is_protected_and_serialized_as_json(self) -> None:
+        response = self.client.get("/health", headers=self.headers())
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json, {"status": "ok"})
+
+    def test_secret_header_is_required_on_health_and_webhook(self) -> None:
+        health = self.client.get("/health")
+        webhook = self.client.post(
+            "/webhooks/hippopotamus",
+            json=VALID_PAYLOAD,
+            headers={"Authorization": "Bearer test-token"},
+        )
+        self.assertEqual(health.status_code, 401)
+        self.assertEqual(webhook.status_code, 401)
+
+    def test_wrong_secret_header_is_rejected(self) -> None:
+        response = self.client.get("/health", headers={"X-SECRET-KEY": "wrong"})
+        self.assertEqual(response.status_code, 401)
+
+    def test_secret_header_name_is_case_insensitive(self) -> None:
+        response = self.client.get("/health", headers={"x-secret-key": "test-secret"})
+        self.assertEqual(response.status_code, 200)
+
+    def test_missing_secret_configuration_fails_closed(self) -> None:
+        with patch.dict(os.environ, {"X_SECRET_KEY": ""}):
+            response = self.client.get("/health", headers=self.headers())
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.json, {"error": "receiver is not configured"})
 
     def test_valid_event_is_parsed_and_acknowledged(self) -> None:
         response = self.client.post(
             "/webhooks/hippopotamus",
             json=VALID_PAYLOAD,
-            headers={"Authorization": "Bearer test-token"},
+            headers=self.headers(),
         )
         self.assertEqual(response.status_code, 202)
         self.assertEqual(response.json, {"accepted": True})
@@ -48,7 +81,7 @@ class FlaskRouteTests(TestCase):
         response = self.client.post(
             "/webhooks/hippopotamus",
             json=payload,
-            headers={"Authorization": "Bearer test-token"},
+            headers=self.headers(),
         )
         self.assertEqual(response.status_code, 202)
 
@@ -57,7 +90,7 @@ class FlaskRouteTests(TestCase):
         response = self.client.post(
             "/webhooks/hippopotamus",
             json=payload,
-            headers={"Authorization": "Bearer test-token"},
+            headers=self.headers(),
         )
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.json, {"error": "invalid request body"})
@@ -67,7 +100,7 @@ class FlaskRouteTests(TestCase):
             "/webhooks/hippopotamus",
             data="{not json",
             content_type="application/json",
-            headers={"Authorization": "Bearer test-token"},
+            headers=self.headers(),
         )
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.json, {"error": "invalid request body"})
@@ -77,37 +110,51 @@ class FlaskRouteTests(TestCase):
             "/webhooks/hippopotamus",
             data='{"event":"session.quarantined"}',
             content_type="text/plain",
-            headers={"Authorization": "Bearer test-token"},
+            headers=self.headers(),
         )
         self.assertEqual(response.status_code, 415)
-        self.assertEqual(response.json, {"error": "content type must be application/json"})
+        self.assertEqual(
+            response.json,
+            {"error": "content type must be application/json"},
+        )
 
     def test_missing_token_configuration_fails_closed(self) -> None:
         with patch.dict(os.environ, {"WEBHOOK_TOKEN": ""}):
             response = self.client.post(
                 "/webhooks/hippopotamus",
                 json=VALID_PAYLOAD,
-                headers={"Authorization": "Bearer test-token"},
+                headers=self.headers(),
             )
         self.assertEqual(response.status_code, 503)
         self.assertEqual(response.json, {"error": "receiver is not configured"})
 
-    def test_missing_authorization_is_rejected(self) -> None:
-        response = self.client.post("/webhooks/hippopotamus", json=VALID_PAYLOAD)
-        self.assertEqual(response.status_code, 401)
-        self.assertEqual(response.headers["WWW-Authenticate"], "Bearer")
-
-    def test_wrong_authorization_is_rejected(self) -> None:
+    def test_missing_authorization_is_rejected_after_global_header_passes(self) -> None:
         response = self.client.post(
             "/webhooks/hippopotamus",
             json=VALID_PAYLOAD,
-            headers={"Authorization": "Bearer wrong"},
+            headers=self.headers(authorization=None),
+        )
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.headers["WWW-Authenticate"], "Bearer")
+
+    def test_wrong_authorization_is_rejected_after_global_header_passes(self) -> None:
+        response = self.client.post(
+            "/webhooks/hippopotamus",
+            json=VALID_PAYLOAD,
+            headers=self.headers(authorization="Bearer wrong"),
         )
         self.assertEqual(response.status_code, 401)
 
-    def test_unknown_path_and_wrong_method_use_flask_routing(self) -> None:
-        self.assertEqual(self.client.get("/missing").status_code, 404)
-        self.assertEqual(self.client.get("/webhooks/hippopotamus").status_code, 405)
+    def test_middleware_runs_for_routing_errors(self) -> None:
+        unauthorized = self.client.get("/missing")
+        missing_route = self.client.get("/missing", headers=self.headers())
+        wrong_method = self.client.get(
+            "/webhooks/hippopotamus",
+            headers=self.headers(),
+        )
+        self.assertEqual(unauthorized.status_code, 401)
+        self.assertEqual(missing_route.status_code, 404)
+        self.assertEqual(wrong_method.status_code, 405)
 
 
 if __name__ == "__main__":

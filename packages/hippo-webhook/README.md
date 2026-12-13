@@ -11,10 +11,10 @@ A small, authenticated Flask receiver for the quarantine webhook requests emitte
 
 | Method | Path | Response |
 | --- | --- | --- |
-| `GET` | `/health` | `200 {"status":"ok"}` |
-| `POST` | `/webhooks/hippopotamus` | `202 {"accepted":true}` for an authenticated JSON request |
+| `GET` | `/health` | `200 {"status":"ok"}` when the shared header is valid |
+| `POST` | `/webhooks/hippopotamus` | `202 {"accepted":true}` when both authentication headers are valid |
 
-Flask supplies the usual `404` and `405` routing responses. Invalid JSON or a body that cannot be passed to the dataclass constructor returns `400`; a non-JSON content type returns `415`.
+A global Flask `before_request` middleware requires `X-SECRET-KEY` on every request, including health and routing-error responses. Flask supplies the usual `404` and `405` routing responses after the middleware passes. Invalid JSON or a body that cannot be passed to the dataclass constructor returns `400`; a non-JSON content type returns `415`.
 
 The webhook body is parsed with `QuarantineEvent(**request.get_json())`. Dataclass annotations do not validate values at runtime; this route intentionally performs no event, UUID, timestamp, or field-value validation. The constructor requires the dataclass fields. The receiver does not persist or forward events, and does not log the authorization token or rendered `msg` content.
 
@@ -43,13 +43,16 @@ The `msg` is the configured Hippopotamus message template rendered as plain text
 
 ## Authentication
 
-Set a non-empty `WEBHOOK_TOKEN` environment variable on the Lambda function, preferably from an AWS-managed secret at deployment time. Configure the Hippopotamus webhook's headers with:
+Set non-empty `X_SECRET_KEY` and `WEBHOOK_TOKEN` environment variables on the Lambda function, preferably from AWS-managed secrets at deployment time. Every request, including `GET /health`, must include `X-SECRET-KEY` matching `X_SECRET_KEY`. The webhook route also requires the existing bearer token:
 
 ~~~json
-{"Authorization": "Bearer <the same token>"}
+{
+  "X-SECRET-KEY": "<the X_SECRET_KEY value>",
+  "Authorization": "Bearer <the WEBHOOK_TOKEN value>"
+}
 ~~~
 
-The token is compared in constant time. Missing or incorrect credentials receive `401`; if `WEBHOOK_TOKEN` is not configured, the webhook route fails closed with `503`. The health route is unauthenticated and returns no configuration details.
+Both values are compared in constant time and never logged. A missing or incorrect `X-SECRET-KEY` receives `401`; if `X_SECRET_KEY` is unset, every request fails closed with `503`. The webhook route also returns `401` for a missing or incorrect bearer token and `503` if `WEBHOOK_TOKEN` is not configured.
 
 ## Container deployment
 
