@@ -27,3 +27,7 @@ A single workflow (`.github/workflows/build-packages.yml`) builds and publishes 
 | ------- | ----------- | ----- |
 | [`sendloki`](./packages/sendloki/README.md) | One-shot boot event → Grafana Loki ECS sidecar (Bash · curl · jq) | `ghcr.io/dev1-alexwei-net/shared-services/sendloki` |
 | [`hippo-webhook`](packages/hippo-webhook/README.md) | Authenticated Python 3.15 AWS Lambda receiver for Hippopotamus quarantine webhooks | `ghcr.io/dev1-alexwei-net/shared-services/hippo-webhook` |
+
+## License
+
+This repository is licensed under the GNU Affero General Public License v3.0 only (AGPL-3.0-only). See [LICENSE](./LICENSE).
