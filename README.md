@@ -26,3 +26,7 @@ A single workflow (`.github/workflows/build-packages.yml`) builds and publishes 
 | Package | Description | Image |
 | ------- | ----------- | ----- |
 | [`sendloki`](./packages/sendloki/README.md) | One-shot boot event → Grafana Loki ECS sidecar (Bash · curl · jq) | `ghcr.io/dev1-alexwei-net/shared-services/sendloki` |
+
+## License
+
+This repository is licensed under the GNU Affero General Public License v3.0 only (AGPL-3.0-only). See [LICENSE](./LICENSE).
