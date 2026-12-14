@@ -10,5 +10,6 @@ RUN python -m pip install --no-cache-dir .
 
 ENV AWS_LWA_PORT=8080
 ENV AWS_LWA_READINESS_CHECK_PROTOCOL=tcp
+ENV XDG_RUNTIME_DIR=/tmp
 
 CMD ["gunicorn", "--bind=0.0.0.0:8080", "--workers=1", "--chdir=/var/task/hippo-webhook", "app:app"]

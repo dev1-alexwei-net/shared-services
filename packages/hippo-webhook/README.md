@@ -58,11 +58,11 @@ Both values are compared in constant time and never logged. A missing or incorre
 
 Set non-empty `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` environment variables on the Lambda function. Create the token with [@BotFather](https://t.me/BotFather). For a private chat, the recipient must first start the bot. For a group, add the bot and use that group's numeric chat ID (group and supergroup IDs are commonly negative); the bot must have permission to send messages. For a channel, make the bot an administrator with permission to post and set the numeric chat ID or the public `@channelusername`. The Bot API cannot address a recipient by phone number. Keep the bot token in an AWS-managed secret and never expose it in logs or responses.
 
-The handler returns `202` only after Telegram reports success. Missing Telegram configuration returns `503`, while network failures or Telegram API rejections return `502`. Telegram requests use HTTPS with a bounded timeout; automated tests mock the API and do not send real messages.
+The handler returns `202` only after Telegram reports success. Missing Telegram configuration returns `503`, while network failures or Telegram API rejections return `502`. Telegram requests use HTTPS with a 10-second timeout; set the Lambda function timeout to 30 seconds to allow for cold starts and provider latency. Automated tests mock the API and do not send real messages.
 
 ## Container deployment
 
-The image uses the [AWS Lambda Web Adapter](https://aws.github.io/aws-lambda-web-adapter/) to forward API Gateway HTTP requests to Gunicorn on port `8080`. The Lambda Web Adapter uses a TCP readiness check because the HTTP `/health` route requires `X-SECRET-KEY`. The package is built by the repository's package workflow and published to GHCR on pushes to `main`. AWS Lambda container images must be stored in Amazon ECR, so mirror the published image to an ECR repository before creating or updating a Lambda function. Select the Lambda architecture matching the image (`arm64` or `x86_64`).
+The image uses the [AWS Lambda Web Adapter](https://aws.github.io/aws-lambda-web-adapter/) to forward API Gateway HTTP requests to Gunicorn on port `8080`. The Lambda Web Adapter uses a TCP readiness check because the HTTP `/health` route requires `X-SECRET-KEY`. `XDG_RUNTIME_DIR=/tmp` keeps Gunicorn's control socket on Lambda's writable temporary filesystem. The package is built by the repository's package workflow and published to GHCR on pushes to `main`. AWS Lambda container images must be stored in Amazon ECR, so mirror the published image to an ECR repository before creating or updating a Lambda function. Select the Lambda architecture matching the image (`arm64` or `x86_64`).
 
 ## Local checks
 
