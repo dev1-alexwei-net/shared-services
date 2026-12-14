@@ -59,6 +59,10 @@ Set non-empty `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` environment variables 
 
 The handler returns `202` only after Telegram reports success. Missing Telegram configuration returns `503`, while network failures or Telegram API rejections return `502`. Telegram requests use HTTPS with a 10-second timeout; set the Lambda function timeout to 30 seconds to allow for cold starts and provider latency. Automated tests mock the API and do not send real messages.
 
+## Logging and troubleshooting
+
+The receiver writes one-line JSON logs for request arrival and completion, including a generated request ID, route label, HTTP status, and duration. The `X-Request-ID` response header lets you correlate a client response with CloudWatch logs. Additional events record health checks, rejected shared-key auth (without logging the key), parsed webhook event type, and Telegram delivery success or failure. Request headers, credentials, and the rendered `msg` are never logged.
+
 ## Container deployment
 
 The image uses the [AWS Lambda Web Adapter](https://aws.github.io/aws-lambda-web-adapter/) to forward API Gateway HTTP requests to Gunicorn on port `8080`. The Lambda Web Adapter uses a TCP readiness check because the HTTP `/health` route requires `X-SECRET-KEY`. `XDG_RUNTIME_DIR=/tmp` keeps Gunicorn's control socket on Lambda's writable temporary filesystem. The package is built by the repository's package workflow and published to GHCR on pushes to `main`. AWS Lambda container images must be stored in Amazon ECR, so mirror the published image to an ECR repository before creating or updating a Lambda function. Select the Lambda architecture matching the image (`arm64` or `x86_64`).

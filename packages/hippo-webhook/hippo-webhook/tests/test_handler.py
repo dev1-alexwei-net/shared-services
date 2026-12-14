@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 from unittest import TestCase
 from unittest.mock import patch
@@ -42,6 +43,23 @@ class FlaskRouteTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json, {"status": "ok"})
 
+    def test_health_request_is_logged_and_correlated(self) -> None:
+        with self.assertLogs(app.logger, level="INFO") as captured:
+            response = self.client.get("/health", headers=self.headers())
+
+        request_id = response.headers["X-Request-ID"]
+        self.assertTrue(request_id)
+        events = [json.loads(record.getMessage()) for record in captured.records]
+        self.assertEqual(events[0]["event"], "http.request_received")
+        self.assertEqual(events[0]["route"], "health")
+        self.assertIn(
+            {"event": "health.checked", "request_id": request_id},
+            events,
+        )
+        self.assertEqual(events[-1]["event"], "http.request_completed")
+        self.assertEqual(events[-1]["status"], 200)
+        self.assertEqual(events[-1]["request_id"], request_id)
+
     def test_secret_header_is_required_on_health_and_webhook(self) -> None:
         health = self.client.get("/health")
         webhook = self.client.post(
@@ -75,6 +93,27 @@ class FlaskRouteTests(TestCase):
         self.assertEqual(response.status_code, 202)
         self.assertEqual(response.json, {"accepted": True})
         self.mock_send_message.assert_called_once_with(VALID_PAYLOAD["msg"])
+
+    def test_webhook_logs_safe_metadata_without_secrets_or_message(self) -> None:
+        with self.assertLogs(app.logger, level="INFO") as captured:
+            response = self.client.post(
+                "/webhooks/hippopotamus",
+                json=VALID_PAYLOAD,
+                headers=self.headers(),
+            )
+
+        self.assertEqual(response.status_code, 202)
+        events = [json.loads(record.getMessage()) for record in captured.records]
+        received = next(event for event in events if event["event"] == "webhook.received")
+        self.assertEqual(received["event_type"], VALID_PAYLOAD["event"])
+        self.assertIn(
+            "telegram.delivery_succeeded",
+            [event["event"] for event in events],
+        )
+        output = "\n".join(record.getMessage() for record in captured.records)
+        self.assertNotIn(VALID_PAYLOAD["msg"], output)
+        self.assertNotIn("test-secret", output)
+        self.assertNotIn("test-bot-token", output)
 
     def test_telegram_configuration_error_is_service_unavailable(self) -> None:
         from telegram_provider import TelegramConfigurationError
