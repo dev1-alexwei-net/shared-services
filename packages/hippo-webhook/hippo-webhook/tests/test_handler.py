@@ -47,7 +47,7 @@ class FlaskRouteTests(TestCase):
         webhook = self.client.post(
             "/webhooks/hippopotamus",
             json=VALID_PAYLOAD,
-            headers=self.headers(),
+            headers={"Authorization": "Bearer obsolete-token"},
         )
         self.assertEqual(health.status_code, 401)
         self.assertEqual(webhook.status_code, 401)
