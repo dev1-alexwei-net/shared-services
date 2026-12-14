@@ -9,6 +9,12 @@ from dataclasses import asdict, dataclass
 from flask import Flask, jsonify, request
 from werkzeug.exceptions import BadRequest, UnsupportedMediaType
 
+from telegram_provider import (
+    TelegramConfigurationError,
+    TelegramDeliveryError,
+    send_message,
+)
+
 HEALTH_PATH = "/health"
 WEBHOOK_PATH = "/webhooks/hippopotamus"
 
@@ -90,5 +96,18 @@ def route():
     except TypeError:
         return jsonify(asdict(ErrorResponse(error="invalid request body"))), 400
 
-    # Dataclass annotations describe the event shape; no value validation or sink is applied.
+    try:
+        send_message(_event.msg)
+    except TelegramConfigurationError:
+        return (
+            jsonify(asdict(ErrorResponse(error="Telegram delivery is not configured"))),
+            503,
+        )
+    except TelegramDeliveryError:
+        return (
+            jsonify(asdict(ErrorResponse(error="Telegram delivery failed"))),
+            502,
+        )
+
+    # Dataclass annotations describe the event shape; no value validation is applied.
     return jsonify(asdict(AcceptedResponse(accepted=True))), 202

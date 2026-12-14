@@ -20,10 +20,18 @@ class FlaskRouteTests(TestCase):
     def setUp(self) -> None:
         self.environment = patch.dict(
             os.environ,
-            {"WEBHOOK_TOKEN": "test-token", "X_SECRET_KEY": "test-secret"},
+            {
+                "WEBHOOK_TOKEN": "test-token",
+                "X_SECRET_KEY": "test-secret",
+                "TELEGRAM_BOT_TOKEN": "test-bot-token",
+                "TELEGRAM_CHAT_ID": "123456789",
+            },
         )
         self.environment.start()
         self.addCleanup(self.environment.stop)
+        self.sender = patch("app.send_message")
+        self.mock_send_message = self.sender.start()
+        self.addCleanup(self.sender.stop)
         self.client = app.test_client()
 
     @staticmethod
@@ -70,6 +78,31 @@ class FlaskRouteTests(TestCase):
         )
         self.assertEqual(response.status_code, 202)
         self.assertEqual(response.json, {"accepted": True})
+        self.mock_send_message.assert_called_once_with(VALID_PAYLOAD["msg"])
+
+    def test_telegram_configuration_error_is_service_unavailable(self) -> None:
+        from telegram_provider import TelegramConfigurationError
+
+        self.mock_send_message.side_effect = TelegramConfigurationError
+        response = self.client.post(
+            "/webhooks/hippopotamus",
+            json=VALID_PAYLOAD,
+            headers=self.headers(),
+        )
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.json, {"error": "Telegram delivery is not configured"})
+
+    def test_telegram_delivery_error_is_bad_gateway(self) -> None:
+        from telegram_provider import TelegramDeliveryError
+
+        self.mock_send_message.side_effect = TelegramDeliveryError
+        response = self.client.post(
+            "/webhooks/hippopotamus",
+            json=VALID_PAYLOAD,
+            headers=self.headers(),
+        )
+        self.assertEqual(response.status_code, 502)
+        self.assertEqual(response.json, {"error": "Telegram delivery failed"})
 
     def test_no_value_validation_is_applied_to_dataclass_fields(self) -> None:
         payload = {

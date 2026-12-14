@@ -12,11 +12,11 @@ A small, authenticated Flask receiver for the quarantine webhook requests emitte
 | Method | Path | Response |
 | --- | --- | --- |
 | `GET` | `/health` | `200 {"status":"ok"}` when the shared header is valid |
-| `POST` | `/webhooks/hippopotamus` | `202 {"accepted":true}` when both authentication headers are valid |
+| `POST` | `/webhooks/hippopotamus` | `202 {"accepted":true}` after Telegram accepts the message |
 
 A global Flask `before_request` middleware requires `X-SECRET-KEY` on every request, including health and routing-error responses. Flask supplies the usual `404` and `405` routing responses after the middleware passes. Invalid JSON or a body that cannot be passed to the dataclass constructor returns `400`; a non-JSON content type returns `415`.
 
-The webhook body is parsed with `QuarantineEvent(**request.get_json())`. Dataclass annotations do not validate values at runtime; this route intentionally performs no event, UUID, timestamp, or field-value validation. The constructor requires the dataclass fields. The receiver does not persist or forward events, and does not log the authorization token or rendered `msg` content.
+The webhook body is parsed with `QuarantineEvent(**request.get_json())`. Dataclass annotations do not validate values at runtime; this route intentionally performs no event, UUID, timestamp, or field-value validation. The constructor requires the dataclass fields. After authentication, the receiver sends the event's rendered `msg` as a plain-text Telegram message. It does not persist events and does not log credentials or message content.
 
 ## Webhook request
 
@@ -53,6 +53,12 @@ Set non-empty `X_SECRET_KEY` and `WEBHOOK_TOKEN` environment variables on the La
 ~~~
 
 Both values are compared in constant time and never logged. A missing or incorrect `X-SECRET-KEY` receives `401`; if `X_SECRET_KEY` is unset, every request fails closed with `503`. The webhook route also returns `401` for a missing or incorrect bearer token and `503` if `WEBHOOK_TOKEN` is not configured.
+
+## Telegram delivery
+
+Set non-empty `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` environment variables on the Lambda function. Create the token with [@BotFather](https://t.me/BotFather). The bot must be able to message the destination; for a private chat, the recipient must first start the bot. `TELEGRAM_CHAT_ID` should be the numeric chat ID, or an `@username` for a supported public channel. The Bot API cannot address a recipient by phone number. Keep the bot token in an AWS-managed secret and never expose it in logs or responses.
+
+The handler returns `202` only after Telegram reports success. Missing Telegram configuration returns `503`, while network failures or Telegram API rejections return `502`. Telegram requests use HTTPS with a bounded timeout; automated tests mock the API and do not send real messages.
 
 ## Container deployment
 
