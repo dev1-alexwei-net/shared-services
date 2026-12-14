@@ -67,24 +67,6 @@ def route():
     if request.path == HEALTH_PATH:
         return jsonify(asdict(HealthResponse(status="ok")))
 
-    expected = os.environ.get("WEBHOOK_TOKEN", "")
-    if not expected:
-        return jsonify(asdict(ErrorResponse(error="receiver is not configured"))), 503
-
-    scheme, separator, supplied = request.headers.get("Authorization", "").partition(
-        " "
-    )
-    if (
-        scheme.lower() != "bearer"
-        or not separator
-        or not hmac.compare_digest(supplied.encode("utf-8"), expected.encode("utf-8"))
-    ):
-        return (
-            jsonify(asdict(ErrorResponse(error="unauthorized"))),
-            401,
-            {"WWW-Authenticate": "Bearer"},
-        )
-
     try:
         _event = QuarantineEvent(**request.get_json())
     except UnsupportedMediaType:

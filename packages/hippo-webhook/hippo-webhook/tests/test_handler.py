@@ -21,7 +21,6 @@ class FlaskRouteTests(TestCase):
         self.environment = patch.dict(
             os.environ,
             {
-                "WEBHOOK_TOKEN": "test-token",
                 "X_SECRET_KEY": "test-secret",
                 "TELEGRAM_BOT_TOKEN": "test-bot-token",
                 "TELEGRAM_CHAT_ID": "123456789",
@@ -35,11 +34,8 @@ class FlaskRouteTests(TestCase):
         self.client = app.test_client()
 
     @staticmethod
-    def headers(authorization: str | None = "Bearer test-token") -> dict[str, str]:
-        headers = {"X-SECRET-KEY": "test-secret"}
-        if authorization is not None:
-            headers["Authorization"] = authorization
-        return headers
+    def headers() -> dict[str, str]:
+        return {"X-SECRET-KEY": "test-secret"}
 
     def test_health_is_protected_and_serialized_as_json(self) -> None:
         response = self.client.get("/health", headers=self.headers())
@@ -51,7 +47,7 @@ class FlaskRouteTests(TestCase):
         webhook = self.client.post(
             "/webhooks/hippopotamus",
             json=VALID_PAYLOAD,
-            headers={"Authorization": "Bearer test-token"},
+            headers=self.headers(),
         )
         self.assertEqual(health.status_code, 401)
         self.assertEqual(webhook.status_code, 401)
@@ -151,32 +147,15 @@ class FlaskRouteTests(TestCase):
             {"error": "content type must be application/json"},
         )
 
-    def test_missing_token_configuration_fails_closed(self) -> None:
-        with patch.dict(os.environ, {"WEBHOOK_TOKEN": ""}):
-            response = self.client.post(
-                "/webhooks/hippopotamus",
-                json=VALID_PAYLOAD,
-                headers=self.headers(),
-            )
-        self.assertEqual(response.status_code, 503)
-        self.assertEqual(response.json, {"error": "receiver is not configured"})
-
-    def test_missing_authorization_is_rejected_after_global_header_passes(self) -> None:
+    def test_authorization_header_is_not_required_or_checked(self) -> None:
+        headers = self.headers()
+        headers["Authorization"] = "Bearer obsolete-token"
         response = self.client.post(
             "/webhooks/hippopotamus",
             json=VALID_PAYLOAD,
-            headers=self.headers(authorization=None),
+            headers=headers,
         )
-        self.assertEqual(response.status_code, 401)
-        self.assertEqual(response.headers["WWW-Authenticate"], "Bearer")
-
-    def test_wrong_authorization_is_rejected_after_global_header_passes(self) -> None:
-        response = self.client.post(
-            "/webhooks/hippopotamus",
-            json=VALID_PAYLOAD,
-            headers=self.headers(authorization="Bearer wrong"),
-        )
-        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.status_code, 202)
 
     def test_middleware_runs_for_routing_errors(self) -> None:
         unauthorized = self.client.get("/missing")

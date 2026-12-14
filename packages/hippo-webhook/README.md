@@ -43,16 +43,15 @@ The `msg` is the configured Hippopotamus message template rendered as plain text
 
 ## Authentication
 
-Set non-empty `X_SECRET_KEY` and `WEBHOOK_TOKEN` environment variables on the Lambda function, preferably from AWS-managed secrets at deployment time. Every request, including `GET /health`, must include `X-SECRET-KEY` matching `X_SECRET_KEY`. The webhook route also requires the existing bearer token:
+Set a non-empty `X_SECRET_KEY` environment variable on the Lambda function, preferably from an AWS-managed secret at deployment time. Every request, including `GET /health` and the webhook route, must include `X-SECRET-KEY` matching `X_SECRET_KEY`:
 
 ~~~json
 {
-  "X-SECRET-KEY": "<the X_SECRET_KEY value>",
-  "Authorization": "Bearer <the WEBHOOK_TOKEN value>"
+  "X-SECRET-KEY": "<the X_SECRET_KEY value>"
 }
 ~~~
 
-Both values are compared in constant time and never logged. A missing or incorrect `X-SECRET-KEY` receives `401`; if `X_SECRET_KEY` is unset, every request fails closed with `503`. The webhook route also returns `401` for a missing or incorrect bearer token and `503` if `WEBHOOK_TOKEN` is not configured.
+The shared key is compared in constant time and never logged. A missing or incorrect header receives `401`; if `X_SECRET_KEY` is unset, every request fails closed with `503`. The webhook does not use a separate `WEBHOOK_TOKEN` or `Authorization: Bearer` gate.
 
 ## Telegram delivery
 
