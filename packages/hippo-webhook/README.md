@@ -56,7 +56,7 @@ Both values are compared in constant time and never logged. A missing or incorre
 
 ## Telegram delivery
 
-Set non-empty `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` environment variables on the Lambda function. Create the token with [@BotFather](https://t.me/BotFather). The bot must be able to message the destination; for a private chat, the recipient must first start the bot. `TELEGRAM_CHAT_ID` should be the numeric chat ID, or an `@username` for a supported public channel. The Bot API cannot address a recipient by phone number. Keep the bot token in an AWS-managed secret and never expose it in logs or responses.
+Set non-empty `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` environment variables on the Lambda function. Create the token with [@BotFather](https://t.me/BotFather). For a private chat, the recipient must first start the bot. For a group, add the bot and use that group's numeric chat ID (group and supergroup IDs are commonly negative); the bot must have permission to send messages. For a channel, make the bot an administrator with permission to post and set the numeric chat ID or the public `@channelusername`. The Bot API cannot address a recipient by phone number. Keep the bot token in an AWS-managed secret and never expose it in logs or responses.
 
 The handler returns `202` only after Telegram reports success. Missing Telegram configuration returns `503`, while network failures or Telegram API rejections return `502`. Telegram requests use HTTPS with a bounded timeout; automated tests mock the API and do not send real messages.
 

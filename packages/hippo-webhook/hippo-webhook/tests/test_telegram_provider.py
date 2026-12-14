@@ -79,6 +79,27 @@ class TelegramProviderTests(TestCase):
             json.loads(urlopen.call_args.args[0].data)["chat_id"], "@example"
         )
 
+    def test_negative_group_chat_id_is_passed_as_integer(self) -> None:
+        with (
+            patch.dict(
+                os.environ,
+                {
+                    "TELEGRAM_BOT_TOKEN": "bot-token",
+                    "TELEGRAM_CHAT_ID": "-1001234567890",
+                },
+                clear=True,
+            ),
+            patch(
+                "telegram_provider.urlopen",
+                return_value=FakeResponse(b'{"ok":true}'),
+            ) as urlopen,
+        ):
+            send_message("hello group")
+
+        self.assertEqual(
+            json.loads(urlopen.call_args.args[0].data)["chat_id"], -1001234567890
+        )
+
     def test_missing_environment_configuration_fails_without_request(self) -> None:
         with (
             patch.dict(os.environ, {}, clear=True),
