@@ -5,6 +5,7 @@ One directory per package. Each package is self-contained (own Dockerfile or bui
 ## Available packages
 
 - [`sendloki`](./sendloki/README.md) — one-shot boot event publisher to Grafana Loki, designed as an ECS sidecar container.
+- [`hippo-webhook`](hippo-webhook/README.md) — authenticated Python 3.15 AWS Lambda REST receiver for Hippopotamus quarantine webhooks.
 
 ## Adding a new package
 

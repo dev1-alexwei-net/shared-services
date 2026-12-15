@@ -1,0 +1,38 @@
+name: Test hippo-webhook Lambda
+
+on:
+  pull_request:
+    paths:
+      - "packages/hippo-webhook/**"
+      - "packages/README.md"
+      - "README.md"
+      - ".github/workflows/test-hippo-webhook.yml"
+  push:
+    branches: [main]
+    paths:
+      - "packages/hippo-webhook/**"
+      - "packages/README.md"
+      - "README.md"
+      - ".github/workflows/test-hippo-webhook.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the Python 3.15 Lambda image
+        run: docker build --tag hippo-webhook:test packages/hippo-webhook
+      - name: Run tests with the dependencies from the image
+        run: |
+          docker run --rm \
+            -e PYTHONDONTWRITEBYTECODE=1 \
+            -v "$PWD/packages/hippo-webhook:/var/task" \
+            -w /var/task/hippo-webhook \
+            --entrypoint python3 \
+            hippo-webhook:test \
+            -m unittest discover \
+            -s tests \
+            -v
