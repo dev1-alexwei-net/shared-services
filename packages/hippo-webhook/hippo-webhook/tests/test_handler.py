@@ -94,6 +94,24 @@ class FlaskRouteTests(TestCase):
         self.assertEqual(response.json, {"accepted": True})
         self.mock_send_message.assert_called_once_with(VALID_PAYLOAD["msg"])
 
+    def test_additive_hippo_and_future_fields_are_ignored(self) -> None:
+        payload = {
+            **VALID_PAYLOAD,
+            "server_details": "server metadata",
+            "server_address": "example.invalid",
+            "ip_address": "192.0.2.1",
+            "user_ip_address": "198.51.100.1",
+            "future_metadata": {"version": 2},
+        }
+        response = self.client.post(
+            "/webhooks/hippopotamus",
+            json=payload,
+            headers=self.headers(),
+        )
+        self.assertEqual(response.status_code, 202)
+        self.assertEqual(response.json, {"accepted": True})
+        self.mock_send_message.assert_called_once_with(VALID_PAYLOAD["msg"])
+
     def test_webhook_logs_safe_metadata_without_secrets_or_message(self) -> None:
         with self.assertLogs(app.logger, level="INFO") as captured:
             response = self.client.post(
@@ -155,23 +173,50 @@ class FlaskRouteTests(TestCase):
 
     def test_missing_dataclass_field_returns_bad_request(self) -> None:
         payload = {key: value for key, value in VALID_PAYLOAD.items() if key != "msg"}
-        response = self.client.post(
-            "/webhooks/hippopotamus",
-            json=payload,
-            headers=self.headers(),
-        )
+        with self.assertLogs(app.logger, level="WARNING") as captured:
+            response = self.client.post(
+                "/webhooks/hippopotamus",
+                json=payload,
+                headers=self.headers(),
+            )
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.json, {"error": "invalid request body"})
+        events = [json.loads(record.getMessage()) for record in captured.records]
+        self.assertIn(
+            {
+                "event": "webhook.rejected",
+                "request_id": response.headers["X-Request-ID"],
+                "reason": "invalid_event_shape",
+            },
+            events,
+        )
+
+    def test_non_object_json_body_returns_bad_request(self) -> None:
+        with self.assertLogs(app.logger, level="WARNING") as captured:
+            response = self.client.post(
+                "/webhooks/hippopotamus",
+                json=["not", "an", "object"],
+                headers=self.headers(),
+            )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json, {"error": "invalid request body"})
+        events = [json.loads(record.getMessage()) for record in captured.records]
+        self.assertTrue(
+            any(event.get("reason") == "invalid_event_shape" for event in events)
+        )
 
     def test_invalid_json_is_rejected_by_flask_parser(self) -> None:
-        response = self.client.post(
-            "/webhooks/hippopotamus",
-            data="{not json",
-            content_type="application/json",
-            headers=self.headers(),
-        )
+        with self.assertLogs(app.logger, level="WARNING") as captured:
+            response = self.client.post(
+                "/webhooks/hippopotamus",
+                data="{not json",
+                content_type="application/json",
+                headers=self.headers(),
+            )
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.json, {"error": "invalid request body"})
+        events = [json.loads(record.getMessage()) for record in captured.records]
+        self.assertTrue(any(event.get("reason") == "invalid_json" for event in events))
 
     def test_non_json_content_type_is_rejected_by_flask_parser(self) -> None:
         response = self.client.post(

@@ -8,7 +8,7 @@ import logging
 import os
 import time
 import uuid
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, fields
 
 from flask import Flask, g, jsonify, request
 from werkzeug.exceptions import BadRequest, UnsupportedMediaType
@@ -29,6 +29,17 @@ class QuarantineEvent:
     occurred_at: str
     session_id: str
     msg: str
+
+
+QUARANTINE_EVENT_FIELDS = frozenset(field.name for field in fields(QuarantineEvent))
+
+
+def _quarantine_event_from_payload(payload: object) -> QuarantineEvent:
+    """Construct the event from known fields while ignoring additive JSON keys."""
+    if not isinstance(payload, dict):
+        raise TypeError("webhook body must be a JSON object")
+    values = {key: value for key, value in payload.items() if key in QUARANTINE_EVENT_FIELDS}
+    return QuarantineEvent(**values)
 
 
 @dataclass
@@ -143,15 +154,34 @@ def route():
         )
         return jsonify(asdict(HealthResponse(status="ok")))
 
+    request_id = getattr(g, "request_id", "unknown")
     try:
-        _event = QuarantineEvent(**request.get_json())
+        _event = _quarantine_event_from_payload(request.get_json())
     except UnsupportedMediaType:
+        _log_event(
+            logging.WARNING,
+            "webhook.rejected",
+            request_id=request_id,
+            reason="unsupported_media_type",
+        )
         return jsonify(
             asdict(ErrorResponse(error="content type must be application/json"))
         ), 415
     except BadRequest:
+        _log_event(
+            logging.WARNING,
+            "webhook.rejected",
+            request_id=request_id,
+            reason="invalid_json",
+        )
         return jsonify(asdict(ErrorResponse(error="invalid request body"))), 400
     except TypeError:
+        _log_event(
+            logging.WARNING,
+            "webhook.rejected",
+            request_id=request_id,
+            reason="invalid_event_shape",
+        )
         return jsonify(asdict(ErrorResponse(error="invalid request body"))), 400
 
     _log_event(

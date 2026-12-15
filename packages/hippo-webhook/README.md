@@ -16,7 +16,7 @@ A small, authenticated Flask receiver for the quarantine webhook requests emitte
 
 A global Flask `before_request` middleware requires `X-SECRET-KEY` on every request, including health and routing-error responses. Flask supplies the usual `404` and `405` routing responses after the middleware passes. Invalid JSON or a body that cannot be passed to the dataclass constructor returns `400`; a non-JSON content type returns `415`.
 
-The webhook body is parsed with `QuarantineEvent(**request.get_json())`. Dataclass annotations do not validate values at runtime; this route intentionally performs no event, UUID, timestamp, or field-value validation. The constructor requires the dataclass fields. After authentication, the receiver sends the event's rendered `msg` as a plain-text Telegram message. It does not persist events and does not log credentials or message content.
+The webhook body is parsed into the `QuarantineEvent` dataclass. Unknown top-level JSON keys are ignored so additive Hippopotamus metadata does not break older receivers; the dataclass still requires its core fields. Dataclass annotations do not validate values at runtime, and this route intentionally performs no event, UUID, timestamp, or field-value validation. After authentication, the receiver sends the event's `msg` as a plain-text Telegram message. It does not persist events and does not log credentials or message content.
 
 ## Webhook request
 
