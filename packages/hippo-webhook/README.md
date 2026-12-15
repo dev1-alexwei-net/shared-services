@@ -63,6 +63,12 @@ The handler returns `202` only after Telegram reports success. Missing Telegram 
 
 The receiver writes one-line JSON logs for request arrival and completion, including a generated request ID, route label, HTTP status, and duration. The `X-Request-ID` response header lets you correlate a client response with CloudWatch logs. Additional events record health checks, rejected shared-key auth (without logging the key), parsed webhook event type, and Telegram delivery success or failure. Request headers, credentials, and the rendered `msg` are never logged.
 
+## Lambda sizing and worker diagnostics
+
+Lambda memory and execution timeout are configured on the Lambda function; they are not set by this container image. Keep the function timeout at 30 seconds to allow for cold starts and Telegram's 10-second request timeout. For troubleshooting worker terminations on a 128 MB function, use 512 MB as a temporary load-test baseline, then tune from repeated CloudWatch `Max Memory Used` measurements and representative concurrent traffic. This is a diagnostic starting point, not a guarantee that 512 MB is the final required size.
+
+Gunicorn is deliberately configured with one worker. Its message `Worker ... was sent SIGKILL! Perhaps out of memory?` reports a killed process but does not prove the cause was OOM. Correlate the timestamp with the Lambda `REPORT` line (`Max Memory Used`, `Memory Size`, and `Status`), function timeout, and preceding extension/application logs. A peak well below the configured memory limit should prompt investigation of timeout or another process termination cause instead of assuming OOM.
+
 ## Container deployment
 
 The image uses the [AWS Lambda Web Adapter](https://aws.github.io/aws-lambda-web-adapter/) to forward API Gateway HTTP requests to Gunicorn on port `8080`. The Lambda Web Adapter uses a TCP readiness check because the HTTP `/health` route requires `X-SECRET-KEY`. `XDG_RUNTIME_DIR=/tmp` keeps Gunicorn's control socket on Lambda's writable temporary filesystem. The package is built by the repository's package workflow and published to GHCR on pushes to `main`. AWS Lambda container images must be stored in Amazon ECR, so mirror the published image to an ECR repository before creating or updating a Lambda function. Select the Lambda architecture matching the image (`arm64` or `x86_64`).
