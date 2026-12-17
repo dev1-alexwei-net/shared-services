@@ -137,3 +137,11 @@ PYTHONPATH=tests python -m pytest tests/test_publisher.py -q
 
 - Non-essential: mark `essential: false` in ECS so a failed push doesn't block the main container.
 - One-shot: the container runs `sendloki` once at startup and exits. Use it as a sidecar, not a long-running service.
+
+## ECS OpenClaw metrics poller
+
+`curl-cloudwatch.sh` is the standalone, tracked form of the long-running ECS `curl-cloudwatch` command. It prints an initial zero-valued received-message metric, then polls the OpenClaw Prometheus diagnostics endpoint every 60 seconds and filters for the received-message, delivery, and model-call counters.
+
+The script requires `/bin/sh`, `curl`, `grep`, and `sleep`. Set `OPENCLAW_PROMETHEUS_URL` to override the default `http://localhost:18789/api/diagnostics/prometheus`, or `POLL_INTERVAL_SECONDS` to override the default polling interval.
+
+This source file is not included in the one-shot `sendloki` image. To use it in the ECS metrics sidecar, copy or mount it into an image that provides the required commands, then invoke the script from that container's task definition.
