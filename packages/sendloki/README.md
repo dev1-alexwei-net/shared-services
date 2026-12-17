@@ -145,3 +145,5 @@ PYTHONPATH=tests python -m pytest tests/test_publisher.py -q
 The script requires `/bin/sh`, `curl`, `grep`, and `sleep`. Set `OPENCLAW_PROMETHEUS_URL` to override the default `http://localhost:18789/api/diagnostics/prometheus`, or `POLL_INTERVAL_SECONDS` to override the default polling interval.
 
 This source file is not included in the one-shot `sendloki` image. To use it in the ECS metrics sidecar, copy or mount it into an image that provides the required commands, then invoke the script from that container's task definition.
+
+A failed curl is logged to stderr but does not end the loop; the script waits for the configured interval and retries. A successful response with no matching metrics is also non-fatal.
