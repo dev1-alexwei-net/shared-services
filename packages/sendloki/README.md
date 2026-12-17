@@ -127,10 +127,10 @@ The stream label is `service_name` (set to the value of `SERVICE_NAME`). The pri
 
 ## Tests
 
-`tests/test_publisher.py` covers env validation, URL component rules, ECS metadata discovery, basic auth, and the push call. Run with:
+`tests/test_publisher.py` covers env validation, URL component rules, ECS metadata discovery, basic auth, and the push call. `tests/test_curl_cloudwatch.py` verifies that a transient scrape failure is followed by a successful poll. Run the package tests with:
 
 ```bash
-PYTHONPATH=tests python -m pytest tests/test_publisher.py -q
+PYTHONPATH=tests python -m pytest tests -q
 ```
 
 ## Notes
